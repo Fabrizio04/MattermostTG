@@ -231,6 +231,26 @@ def reset_settings():
     config["THEME"] = "light"
     config["LANGUAGE"] = get_system_locale()
 
+def save_settings_headless(new_config_data):
+    custom_config = None
+
+    try:
+        if "--config" in sys.argv:
+            idx = sys.argv.index("--config")
+            if idx + 1 < len(sys.argv):
+                custom_config = sys.argv[idx + 1]
+    except Exception:
+        pass
+
+    if not custom_config:
+        custom_config = os.getenv("CONFIG_PATH", "")
+
+    if custom_config:
+        if os.path.exists(custom_config):
+            _save(new_config_data, custom_config)
+        elif os.path.exists(CONFIG_FILE_PATH):
+            _save(new_config_data, CONFIG_FILE_PATH)
+
 def save_settings(ws_url, mm_token, tg_token, tg_chat_id, excluded_senders, excluded_channels, echo_suppression, anonymous_mode, include_sender, include_channel, include_message, aes_enabled, always_on_top, ws_val, retry_val, attempts_val, tg_http_val, log_level, theme, lang):
     global config
     config["MATTERMOST_WS_URL"] = ws_url
@@ -254,33 +274,29 @@ def save_settings(ws_url, mm_token, tg_token, tg_chat_id, excluded_senders, excl
     config["THEME"] = theme
     config["LANGUAGE"] = lang
 
-    try:
-        with open(CONFIG_FILE_PATH, "w", encoding="utf-8") as f:
-            json.dump({
-                "MATTERMOST_WS_URL": ws_url,
-                "TELEGRAM_CHAT_ID": tg_chat_id,
-                "EXCLUDED_SENDERS": excluded_senders,
-                "EXCLUDED_CHANNELS": excluded_channels,
-                "ECHO_SUPPRESSION_ENABLED": echo_suppression,
-                "ANONYMOUS_MODE": anonymous_mode,
-                "INCLUDE_SENDER": include_sender,
-                "INCLUDE_CHANNEL": include_channel,
-                "INCLUDE_MESSAGE": include_message,
-                "AES_ENCRYPTION_ENABLED": aes_enabled,
-                "ALWAYS_ON_TOP": always_on_top,
-                "WS_RECONNECT_TIMEOUT": ws_val,
-                "RETRY_LOGIC_TIMEOUT": retry_val,
-                "RETRY_LOGIC_MAX_ATTEMPTS": attempts_val,
-                "TG_HTTP_TIMEOUT": tg_http_val,
-                "LOG_LEVEL": log_level,
-                "THEME": theme,
-                "LANGUAGE": lang
-            }, f, indent=4)
-        from func.i18n import get
-        log.debug(get("log.settings.saved"))
-    except Exception as e:
-        from func.i18n import get
-        log.error(f"{get('log.settings.error_save_settings')} {e}")
+    _save(
+        {
+            "MATTERMOST_WS_URL": ws_url,
+            "TELEGRAM_CHAT_ID": tg_chat_id,
+            "EXCLUDED_SENDERS": excluded_senders,
+            "EXCLUDED_CHANNELS": excluded_channels,
+            "ECHO_SUPPRESSION_ENABLED": echo_suppression,
+            "ANONYMOUS_MODE": anonymous_mode,
+            "INCLUDE_SENDER": include_sender,
+            "INCLUDE_CHANNEL": include_channel,
+            "INCLUDE_MESSAGE": include_message,
+            "AES_ENCRYPTION_ENABLED": aes_enabled,
+            "ALWAYS_ON_TOP": always_on_top,
+            "WS_RECONNECT_TIMEOUT": ws_val,
+            "RETRY_LOGIC_TIMEOUT": retry_val,
+            "RETRY_LOGIC_MAX_ATTEMPTS": attempts_val,
+            "TG_HTTP_TIMEOUT": tg_http_val,
+            "LOG_LEVEL": log_level,
+            "THEME": theme,
+            "LANGUAGE": lang
+        },
+        CONFIG_FILE_PATH
+    )
 
     try:
         keyring.set_password(APP_NAME, "MATTERMOST_TOKEN", mm_token)
@@ -288,3 +304,13 @@ def save_settings(ws_url, mm_token, tg_token, tg_chat_id, excluded_senders, excl
     except (KeyringError, Exception) as e:
         from func.i18n import get
         log.error(f"{get('log.settings.error_save_keyring')} {e}")
+
+def _save(new_config_data, settings_path):
+    try:
+        with open(settings_path, "w", encoding="utf-8") as f:
+            json.dump(new_config_data, f, indent=4)
+        from func.i18n import get
+        log.debug(get("log.settings.saved"))
+    except Exception as e:
+        from func.i18n import get
+        log.error(f"{get('log.settings.error_save_settings')} {e}")

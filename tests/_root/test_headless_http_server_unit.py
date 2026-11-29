@@ -1,3 +1,4 @@
+import json
 from unittest.mock import mock_open
 from unittest.mock import MagicMock, patch
 from HeadlessHTTPServer import HeadlessHTTPServer
@@ -69,3 +70,52 @@ def test_do_get_public_path():
         
         handler.do_GET()
         handler.send_response.assert_called_with(200)
+
+def test_do_put_config_valid():
+    handler = create_handler()
+    handler.path = "/config"
+    handler._check_auth = MagicMock(return_value=True)
+    handler._send_json = MagicMock()
+
+    payload = json.dumps({"THEME": "dark"}).encode("utf-8")
+    handler.headers.get.return_value = str(len(payload))
+    handler.rfile.read.return_value = payload
+
+    with patch("HeadlessHTTPServer.validate_config", return_value=True) as mock_validate, \
+         patch("HeadlessHTTPServer.save_settings_headless") as mock_save_headless, \
+         patch("HeadlessHTTPServer.config") as mock_config, \
+         patch("HeadlessHTTPServer.mattermost_listener.reconnect_websocket") as mock_reconnect, \
+         patch("HeadlessHTTPServer.load_language") as mock_load_lang, \
+         patch("HeadlessHTTPServer.get", side_effect=lambda k, *a, **kw: k):
+        handler.do_PUT()
+
+    mock_validate.assert_called_once_with({"THEME": "dark"})
+    mock_save_headless.assert_called_once_with({"THEME": "dark"})
+    mock_config.update.assert_called_once_with({"THEME": "dark"})
+    mock_reconnect.assert_called_once()
+    mock_load_lang.assert_called_once()
+    handler._send_json.assert_called_once()
+    args, kwargs = handler._send_json.call_args
+    assert args[0]["status"] == "success"
+    assert kwargs.get("status", 200) == 200
+
+def test_do_put_config_invalid():
+    handler = create_handler()
+    handler.path = "/config"
+    handler._check_auth = MagicMock(return_value=True)
+    handler._send_json = MagicMock()
+
+    payload = json.dumps({"THEME": "neon"}).encode("utf-8")
+    handler.headers.get.return_value = str(len(payload))
+    handler.rfile.read.return_value = payload
+
+    with patch("HeadlessHTTPServer.validate_config", return_value=False), \
+         patch("HeadlessHTTPServer.save_settings_headless") as mock_save_headless, \
+         patch("HeadlessHTTPServer.get", side_effect=lambda k, *a, **kw: k):
+        handler.do_PUT()
+
+    mock_save_headless.assert_not_called()
+    handler._send_json.assert_called_once()
+    args, kwargs = handler._send_json.call_args
+    assert args[0]["status"] == "error"
+    assert kwargs.get("status") == 400

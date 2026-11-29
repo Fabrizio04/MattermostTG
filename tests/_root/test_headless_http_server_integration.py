@@ -56,3 +56,29 @@ def test_integration_not_found():
     with pytest.raises(urllib.error.HTTPError) as excinfo:
         urllib.request.urlopen(url)
     assert excinfo.value.code == 404
+
+def test_integration_put_config_valid_and_invalid():
+    url = "http://127.0.0.1:8090/config"
+
+    req_ok = urllib.request.Request(
+        url,
+        data=json.dumps({"THEME": "dark"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="PUT",
+    )
+    with urllib.request.urlopen(req_ok) as resp:
+        assert resp.status == 200
+        data = json.loads(resp.read().decode("utf-8"))
+        assert data["status"] == "success"
+
+    req_err = urllib.request.Request(
+        url,
+        data=json.dumps({"THEME": "neon"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="PUT",
+    )
+
+    with pytest.raises(urllib.error.HTTPError) as excinfo:
+        urllib.request.urlopen(req_err)
+
+    assert excinfo.value.code == 400

@@ -7,11 +7,14 @@ import urllib.parse
 import mattermost_listener
 
 from logger import log
-from settings import config
 from func.utils import resource_path
 from func.decrypter import get_decrypter
 from func.i18n import load_language, get
 from func.openapi import get_openapi_spec
+from settings import (
+    save_settings_headless,
+    config, validate_config
+)
 
 httpd = None
 
@@ -165,6 +168,9 @@ class HeadlessHTTPServer(http.server.BaseHTTPRequestHandler):
             body = self.rfile.read(content_length)
             try:
                 new_config_data = json.loads(body.decode("utf-8"))
+                if not validate_config(new_config_data):
+                    raise Exception(get("settings.import.validate_config_err"))
+                save_settings_headless(new_config_data)
                 config.update(new_config_data)
                 mattermost_listener.reconnect_websocket()
                 load_language()

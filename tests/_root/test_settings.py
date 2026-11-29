@@ -165,3 +165,51 @@ def test_reset_settings():
         assert settings.config["MATTERMOST_WS_URL"] == ""
         assert settings.config["THEME"] == "light"
         assert settings.config["ECHO_SUPPRESSION_ENABLED"] is True
+
+def test_private_save_writes_json(tmp_path):
+    target_file = tmp_path / "subdir" / "settings.json"
+    target_file.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"THEME": "dark", "PORT": 8081}
+
+    settings._save(payload, str(target_file))
+
+    assert target_file.exists()
+    assert json.loads(target_file.read_text(encoding="utf-8")) == payload
+
+def test_save_settings_headless_cli_arg(tmp_path, monkeypatch):
+    custom_cfg = tmp_path / "cli_config.json"
+    custom_cfg.write_text(json.dumps({"THEME": "light"}), encoding="utf-8")
+    default_cfg = tmp_path / "default_config.json"
+    default_cfg.write_text(json.dumps({"THEME": "light"}), encoding="utf-8")
+
+    monkeypatch.setattr("sys.argv", ["app.py", "--headless", "--config", str(custom_cfg)])
+
+    with patch("settings.CONFIG_FILE_PATH", str(default_cfg)):
+        settings.save_settings_headless({"THEME": "dark"})
+
+    assert json.loads(custom_cfg.read_text(encoding="utf-8")) == {"THEME": "dark"}
+    assert json.loads(default_cfg.read_text(encoding="utf-8")) == {"THEME": "light"}
+
+def test_save_settings_headless_env_and_fallback(tmp_path, monkeypatch):
+    env_cfg = tmp_path / "env_config.json"
+    env_cfg.write_text(json.dumps({"THEME": "light"}), encoding="utf-8")
+    default_cfg = tmp_path / "default_config.json"
+    default_cfg.write_text(json.dumps({"THEME": "light"}), encoding="utf-8")
+
+    # 1. Usa CONFIG_PATH dall'ambiente se presente ed esistente
+    monkeypatch.setattr("sys.argv", ["app.py", "--headless"])
+    monkeypatch.setenv("CONFIG_PATH", str(env_cfg))
+
+    with patch("settings.CONFIG_FILE_PATH", str(default_cfg)):
+        settings.save_settings_headless({"LOG_LEVEL": "DEBUG"})
+
+    assert json.loads(env_cfg.read_text(encoding="utf-8")) == {"LOG_LEVEL": "DEBUG"}
+
+    # 2. Se CONFIG_PATH non esiste, fa fallback su CONFIG_FILE_PATH
+    missing_env_cfg = tmp_path / "missing_env.json"
+    monkeypatch.setenv("CONFIG_PATH", str(missing_env_cfg))
+
+    with patch("settings.CONFIG_FILE_PATH", str(default_cfg)):
+        settings.save_settings_headless({"LOG_LEVEL": "ERROR"})
+
+    assert json.loads(default_cfg.read_text(encoding="utf-8")) == {"LOG_LEVEL": "ERROR"}
