@@ -65,26 +65,28 @@ def test_save_settings(tmp_path):
          patch("keyring.set_password") as mock_set_key:
         
         settings.save_settings(
-            ws_url="wss://save.com",
-            mm_token="mm_t",
-            tg_token="tg_t",
-            tg_chat_id="12345",
-            excluded_senders="user1",
-            excluded_channels="chan1",
-            echo_suppression=True,
-            anonymous_mode=False,
-            include_sender=True,
-            include_channel=True,
-            include_message=True,
-            aes_enabled=False,
-            always_on_top=False,
-            ws_val=5,
-            retry_val=10,
-            attempts_val=5,
-            tg_http_val=5,
-            log_level="INFO",
-            theme="dark",
-            lang="en"
+            {
+                "MATTERMOST_WS_URL": "wss://save.com",
+                "MATTERMOST_TOKEN": "mm_t",
+                "TELEGRAM_CHAT_ID": "12345",
+                "TELEGRAM_BOT_TOKEN": "tg_t",
+                "EXCLUDED_SENDERS": "user1",
+                "EXCLUDED_CHANNELS": "chan1",
+                "ECHO_SUPPRESSION_ENABLED": True,
+                "ANONYMOUS_MODE": False,
+                "INCLUDE_SENDER": True,
+                "INCLUDE_CHANNEL": True,
+                "INCLUDE_MESSAGE": True,
+                "AES_ENCRYPTION_ENABLED": False,
+                "ALWAYS_ON_TOP": False,
+                "WS_RECONNECT_TIMEOUT": 5,
+                "RETRY_LOGIC_TIMEOUT": 10,
+                "RETRY_LOGIC_MAX_ATTEMPTS": 5,
+                "TG_HTTP_TIMEOUT": 5,
+                "LOG_LEVEL": "INFO",
+                "THEME": "dark",
+                "LANGUAGE": "en"
+            }
         )
 
         assert cfg_file.exists()

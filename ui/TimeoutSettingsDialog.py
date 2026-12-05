@@ -100,26 +100,28 @@ class TimeoutSettingsDialog(QDialog):
         tg_http_val = self.timeout_http_tg.value()
 
         save_settings(
-            config.get("MATTERMOST_WS_URL", ""),
-            config.get("MATTERMOST_TOKEN", ""),
-            config.get("TELEGRAM_BOT_TOKEN", ""),
-            config.get("TELEGRAM_CHAT_ID", ""),
-            config.get("EXCLUDED_SENDERS", ""),
-            config.get("EXCLUDED_CHANNELS", ""),
-            config.get("ECHO_SUPPRESSION_ENABLED", True),
-            config.get("ANONYMOUS_MODE", False),
-            config.get("INCLUDE_SENDER", True),
-            config.get("INCLUDE_CHANNEL", True),
-            config.get("INCLUDE_MESSAGE", True),
-            config.get("AES_ENCRYPTION_ENABLED", False),
-            config.get("ALWAYS_ON_TOP", False),
-            ws_val,
-            retry_val,
-            attempts_val,
-            tg_http_val,
-            config.get("LOG_LEVEL", "INFO"),
-            config.get("THEME", "light"),
-            config.get("LANGUAGE", get_system_locale())
+            {
+                "MATTERMOST_WS_URL": config.get("MATTERMOST_WS_URL", ""),
+                "MATTERMOST_TOKEN": config.get("MATTERMOST_TOKEN", ""),
+                "TELEGRAM_CHAT_ID": config.get("TELEGRAM_CHAT_ID", ""),
+                "TELEGRAM_BOT_TOKEN": config.get("TELEGRAM_BOT_TOKEN", ""),
+                "EXCLUDED_SENDERS": config.get("EXCLUDED_SENDERS", ""),
+                "EXCLUDED_CHANNELS": config.get("EXCLUDED_CHANNELS", ""),
+                "ECHO_SUPPRESSION_ENABLED": config.get("ECHO_SUPPRESSION_ENABLED", True),
+                "ANONYMOUS_MODE": config.get("ANONYMOUS_MODE", False),
+                "INCLUDE_SENDER": config.get("INCLUDE_SENDER", True),
+                "INCLUDE_CHANNEL": config.get("INCLUDE_CHANNEL", True),
+                "INCLUDE_MESSAGE": config.get("INCLUDE_MESSAGE", True),
+                "AES_ENCRYPTION_ENABLED": config.get("AES_ENCRYPTION_ENABLED", False),
+                "ALWAYS_ON_TOP": config.get("ALWAYS_ON_TOP", False),
+                "WS_RECONNECT_TIMEOUT": ws_val,
+                "RETRY_LOGIC_TIMEOUT": retry_val,
+                "RETRY_LOGIC_MAX_ATTEMPTS": attempts_val,
+                "TG_HTTP_TIMEOUT": tg_http_val,
+                "LOG_LEVEL": config.get("LOG_LEVEL", "INFO"),
+                "THEME": config.get("THEME", "light"),
+                "LANGUAGE": config.get("LANGUAGE", get_system_locale())
+            }
         )
 
         if showMessage == True:

@@ -682,26 +682,28 @@ Terminal=false
     def update_theme(self):
 
         save_settings(
-            config.get("MATTERMOST_WS_URL", ""),
-            config.get("MATTERMOST_TOKEN", ""),
-            config.get("TELEGRAM_BOT_TOKEN", ""),
-            config.get("TELEGRAM_CHAT_ID", ""),
-            config.get("EXCLUDED_SENDERS", ""),
-            config.get("EXCLUDED_CHANNELS", ""),
-            config.get("ECHO_SUPPRESSION_ENABLED", True),
-            config.get("ANONYMOUS_MODE", False),
-            config.get("INCLUDE_SENDER", True),
-            config.get("INCLUDE_CHANNEL", True),
-            config.get("INCLUDE_MESSAGE", True),
-            config.get("AES_ENCRYPTION_ENABLED", False),
-            config.get("ALWAYS_ON_TOP", False),
-            config.get("WS_RECONNECT_TIMEOUT", 5),
-            config.get("RETRY_LOGIC_TIMEOUT", 10),
-            config.get("RETRY_LOGIC_MAX_ATTEMPTS", 5),
-            config.get("TG_HTTP_TIMEOUT", 5),
-            config.get("LOG_LEVEL", "INFO"),
-            "dark" if config.get("THEME", "light") == "light" else "light",
-            config.get("LANGUAGE", get_system_locale())
+            {
+                "MATTERMOST_WS_URL": config.get("MATTERMOST_WS_URL", ""),
+                "MATTERMOST_TOKEN": config.get("MATTERMOST_TOKEN", ""),
+                "TELEGRAM_CHAT_ID": config.get("TELEGRAM_CHAT_ID", ""),
+                "TELEGRAM_BOT_TOKEN": config.get("TELEGRAM_BOT_TOKEN", ""),
+                "EXCLUDED_SENDERS": config.get("EXCLUDED_SENDERS", ""),
+                "EXCLUDED_CHANNELS": config.get("EXCLUDED_CHANNELS", ""),
+                "ECHO_SUPPRESSION_ENABLED": config.get("ECHO_SUPPRESSION_ENABLED", True),
+                "ANONYMOUS_MODE": config.get("ANONYMOUS_MODE", False),
+                "INCLUDE_SENDER": config.get("INCLUDE_SENDER", True),
+                "INCLUDE_CHANNEL": config.get("INCLUDE_CHANNEL", True),
+                "INCLUDE_MESSAGE": config.get("INCLUDE_MESSAGE", True),
+                "AES_ENCRYPTION_ENABLED": config.get("AES_ENCRYPTION_ENABLED", False),
+                "ALWAYS_ON_TOP": config.get("ALWAYS_ON_TOP", False),
+                "WS_RECONNECT_TIMEOUT": config.get("WS_RECONNECT_TIMEOUT", 5),
+                "RETRY_LOGIC_TIMEOUT": config.get("RETRY_LOGIC_TIMEOUT", 10),
+                "RETRY_LOGIC_MAX_ATTEMPTS": config.get("RETRY_LOGIC_MAX_ATTEMPTS", 5),
+                "TG_HTTP_TIMEOUT": config.get("TG_HTTP_TIMEOUT", 5),
+                "LOG_LEVEL": config.get("LOG_LEVEL", "INFO"),
+                "THEME": "dark" if config.get("THEME", "light") == "light" else "light",
+                "LANGUAGE": config.get("LANGUAGE", get_system_locale())
+            }
         )
 
         if self.controller and hasattr(self.controller, "on_save_settings"):
@@ -709,26 +711,28 @@ Terminal=false
 
     def save(self, showMessage=True):
         save_settings(
-            self.txt_ws_url.text().strip(),
-            self.txt_mm_token.text().strip(),
-            self.txt_tg_token.text().strip(),
-            self.txt_tg_chat_id.text().strip(),
-            config.get("EXCLUDED_SENDERS", ""),
-            config.get("EXCLUDED_CHANNELS", ""),
-            self.chk_echo.isChecked(),
-            self.toggle_anon.isChecked(),
-            self.toggle_sender.isChecked(),
-            self.toggle_channel.isChecked(),
-            self.toggle_message.isChecked(),
-            self.toggle_aes.isChecked(),
-            self.on_top_window.isChecked(),
-            config.get("WS_RECONNECT_TIMEOUT", 5),
-            config.get("RETRY_LOGIC_TIMEOUT", 10),
-            config.get("RETRY_LOGIC_MAX_ATTEMPTS", 5),
-            config.get("TG_HTTP_TIMEOUT", 5),
-            config.get("LOG_LEVEL", "INFO"),
-            config.get("THEME", "light"),
-            config.get("LANGUAGE", get_system_locale())
+            {
+                "MATTERMOST_WS_URL": self.txt_ws_url.text().strip(),
+                "MATTERMOST_TOKEN": self.txt_mm_token.text().strip(),
+                "TELEGRAM_CHAT_ID": self.txt_tg_chat_id.text().strip(),
+                "TELEGRAM_BOT_TOKEN": self.txt_tg_token.text().strip(),
+                "EXCLUDED_SENDERS": config.get("EXCLUDED_SENDERS", ""),
+                "EXCLUDED_CHANNELS": config.get("EXCLUDED_CHANNELS", ""),
+                "ECHO_SUPPRESSION_ENABLED": self.chk_echo.isChecked(),
+                "ANONYMOUS_MODE": self.toggle_anon.isChecked(),
+                "INCLUDE_SENDER": self.toggle_sender.isChecked(),
+                "INCLUDE_CHANNEL": self.toggle_channel.isChecked(),
+                "INCLUDE_MESSAGE": self.toggle_message.isChecked(),
+                "AES_ENCRYPTION_ENABLED": self.toggle_aes.isChecked(),
+                "ALWAYS_ON_TOP": self.on_top_window.isChecked(),
+                "WS_RECONNECT_TIMEOUT": config.get("WS_RECONNECT_TIMEOUT", 5),
+                "RETRY_LOGIC_TIMEOUT": config.get("RETRY_LOGIC_TIMEOUT", 10),
+                "RETRY_LOGIC_MAX_ATTEMPTS": config.get("RETRY_LOGIC_MAX_ATTEMPTS", 5),
+                "TG_HTTP_TIMEOUT": config.get("TG_HTTP_TIMEOUT", 5),
+                "LOG_LEVEL": config.get("LOG_LEVEL", "INFO"),
+                "THEME": config.get("THEME", "light"),
+                "LANGUAGE": config.get("LANGUAGE", get_system_locale())
+            }
         )
 
         if showMessage == True:

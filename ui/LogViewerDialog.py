@@ -200,26 +200,28 @@ class LogViewerDialog(QDialog):
         if new_level in level_map:
             log.setLevel(level_map[new_level])
             save_settings(
-                config.get("MATTERMOST_WS_URL", ""),
-                config.get("MATTERMOST_TOKEN", ""),
-                config.get("TELEGRAM_BOT_TOKEN", ""),
-                config.get("TELEGRAM_CHAT_ID", ""),
-                config.get("EXCLUDED_SENDERS", ""),
-                config.get("EXCLUDED_CHANNELS", ""),
-                config.get("ECHO_SUPPRESSION_ENABLED", True),
-                config.get("ANONYMOUS_MODE", False),
-                config.get("INCLUDE_SENDER", True),
-                config.get("INCLUDE_CHANNEL", True),
-                config.get("INCLUDE_MESSAGE", True),
-                config.get("AES_ENCRYPTION_ENABLED", False),
-                config.get("ALWAYS_ON_TOP", False),
-                config.get("WS_RECONNECT_TIMEOUT", 5),
-                config.get("RETRY_LOGIC_TIMEOUT", 10),
-                config.get("RETRY_LOGIC_MAX_ATTEMPTS", 5),
-                config.get("TG_HTTP_TIMEOUT", 5),
-                new_level,
-                config.get("THEME", "light"),
-                config.get("LANGUAGE", get_system_locale())
+                {
+                    "MATTERMOST_WS_URL": config.get("MATTERMOST_WS_URL", ""),
+                    "MATTERMOST_TOKEN": config.get("MATTERMOST_TOKEN", ""),
+                    "TELEGRAM_CHAT_ID": config.get("TELEGRAM_CHAT_ID", ""),
+                    "TELEGRAM_BOT_TOKEN": config.get("TELEGRAM_BOT_TOKEN", ""),
+                    "EXCLUDED_SENDERS": config.get("EXCLUDED_SENDERS", ""),
+                    "EXCLUDED_CHANNELS": config.get("EXCLUDED_CHANNELS", ""),
+                    "ECHO_SUPPRESSION_ENABLED": config.get("ECHO_SUPPRESSION_ENABLED", True),
+                    "ANONYMOUS_MODE": config.get("ANONYMOUS_MODE", False),
+                    "INCLUDE_SENDER": config.get("INCLUDE_SENDER", True),
+                    "INCLUDE_CHANNEL": config.get("INCLUDE_CHANNEL", True),
+                    "INCLUDE_MESSAGE": config.get("INCLUDE_MESSAGE", True),
+                    "AES_ENCRYPTION_ENABLED": config.get("AES_ENCRYPTION_ENABLED", False),
+                    "ALWAYS_ON_TOP": config.get("ALWAYS_ON_TOP", False),
+                    "WS_RECONNECT_TIMEOUT": config.get("WS_RECONNECT_TIMEOUT", 5),
+                    "RETRY_LOGIC_TIMEOUT": config.get("RETRY_LOGIC_TIMEOUT", 10),
+                    "RETRY_LOGIC_MAX_ATTEMPTS": config.get("RETRY_LOGIC_MAX_ATTEMPTS", 5),
+                    "TG_HTTP_TIMEOUT": config.get("TG_HTTP_TIMEOUT", 5),
+                    "LOG_LEVEL": new_level,
+                    "THEME": config.get("THEME", "light"),
+                    "LANGUAGE": config.get("LANGUAGE", get_system_locale())
+                }
             )
 
     def clear_log_file(self):
