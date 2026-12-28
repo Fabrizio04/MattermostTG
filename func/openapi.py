@@ -33,7 +33,25 @@ def get_openapi_spec():
                             }
                         }
                     },
-                    "responses": {"200": {"description": get("openapi.config.put.responses")}}
+                    "responses": {
+                        "200": {
+                            "description": get("openapi.config.put.responses"),
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "status": {"type": "string"},
+                                            "saved_to_file": {"type": "boolean"},
+                                            "message": {"type": "string"},
+                                            "rejected_keys": {"type": "array", "items": {"type": "string"}}
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "403": {"description": get("http.credentials_required")}
+                    }
                 }
             },
             "/notify_service": {

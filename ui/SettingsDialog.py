@@ -1,6 +1,6 @@
 import os
 import sys
-import shutil
+import json
 import keyring
 import webbrowser
 from pathlib import Path
@@ -18,14 +18,18 @@ from PyQt6.QtWidgets import (
 
 from settings import (
     APP_NAME, CONFIG_FILE_PATH, APP_DIR,
-    config, save_settings, reset_settings
+    config, save_settings, reset_settings,
+    has_plaintext_sensitive_data, SENSITIVE_KEYS
 )
 
 from logger import log
 
 from func.decrypter import get_decrypter
 from func.i18n import get, load_language
-from func.aes import get_or_create_aes_key
+from func.aes import (
+    get_or_create_aes_key, create_aes_key,
+    AesKeyUnavailableError, AES_KEY_FILENAME
+)
 from func.check_on_close import check_on_close
 from func.create_toggle_row import create_toggle_row
 from func.get_system_locale import get_system_locale
@@ -364,7 +368,15 @@ class SettingsDialog(QDialog):
         if file_path:
             try:
                 if os.path.exists(CONFIG_FILE_PATH):
-                    shutil.copy(CONFIG_FILE_PATH, file_path)
+                    with open(CONFIG_FILE_PATH, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+
+                    # Senza keyring i dati sensibili sono nel file: non vanno mai esportati
+                    data = {key: value for key, value in data.items() if key not in SENSITIVE_KEYS}
+
+                    with open(file_path, "w", encoding="utf-8") as f:
+                        json.dump(data, f, indent=4)
+
                     CustomMessageBox.show_info(self, get("settings.export.info.title"), get("settings.export.info.message"))
                 else:
                     CustomMessageBox.show_warning(self, get("settings.export.warning.title"), get("settings.export.warning.message"))
@@ -380,8 +392,7 @@ class SettingsDialog(QDialog):
         file_path, _ = QFileDialog.getOpenFileName(self, get("settings.import.caption"), "", "JSON Files (*.json)")
         if file_path:
             try:
-                import json
-                from settings import validate_config, load_settings, handle_imported_sensitive_data
+                from settings import validate_config
 
                 with open(file_path, "r", encoding="utf-8") as f:
                     data = json.load(f)
@@ -389,10 +400,8 @@ class SettingsDialog(QDialog):
                 if not validate_config(data):
                     raise Exception(get("settings.import.validate_config_err"))
                 
-                shutil.copy(file_path, CONFIG_FILE_PATH)           
-
-                handle_imported_sensitive_data()
-                load_settings()
+                if not save_settings(data):
+                    raise Exception(get("settings.import.save_err"))
 
                 self.txt_ws_url.setText(config.get("MATTERMOST_WS_URL", ""))
                 self.txt_mm_token.setText(config.get("MATTERMOST_TOKEN", ""))
@@ -417,6 +426,7 @@ class SettingsDialog(QDialog):
                     self.controller.on_save_settings()
                 
                 CustomMessageBox.show_info(self, get("settings.import.info.title"), get("settings.import.info.message"))
+                self.warn_plaintext_sensitive_data()
             except Exception as e:
                 CustomMessageBox.show_critical(self, get("settings.import.critical.title"), f"{get('settings.import.critical.message')} {e}")
 
@@ -427,19 +437,23 @@ class SettingsDialog(QDialog):
         confirm = CustomMessageBox.ask_yes_no(self, get("settings.aes.regeneration.ask.title"), get("settings.aes.regeneration.ask.message"))
         if confirm == "yes":
             try:
-                try:
-                    keyring.delete_password(APP_NAME, "AES_ENCRYPTION_KEY")
-                except Exception:
-                    pass
-                get_or_create_aes_key()
-                CustomMessageBox.show_info(self, get("settings.aes.regeneration.info.title"), get("settings.aes.regeneration.info.message"))
+                create_aes_key()
+                message = "settings.aes.regeneration.info.message"
+                if has_plaintext_sensitive_data():
+                    message = "settings.aes.regeneration.info.message_file"
+                CustomMessageBox.show_info(self, get("settings.aes.regeneration.info.title"), get(message))
             except Exception as e:
                 CustomMessageBox.show_critical(self, get("settings.aes.regeneration.critical.title"), f"{get('settings.aes.regeneration.critical.message')} {e}")
 
     def download_raw_key(self):
-        user_key = get_or_create_aes_key()
+        try:
+            user_key = get_or_create_aes_key()
+        except AesKeyUnavailableError:
+            self.warn_aes_key_unavailable()
+            return
+
         overlay = get_overlay(self)
-        file_path, _ = QFileDialog.getSaveFileName(self, get("settings.aes.key.caption"), f"{get('settings.aes.key.filename')}.txt", "Text Files (*.txt)")
+        file_path, _ = QFileDialog.getSaveFileName(self, get("settings.aes.key.caption"), AES_KEY_FILENAME, "Key Files (*.key *.txt)")
         if file_path:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(user_key)
@@ -459,6 +473,10 @@ class SettingsDialog(QDialog):
         
         if html_content == "NF":
             CustomMessageBox.show_warning(self, get("settings.aes.decrypter.warning.title"), get("settings.aes.decrypter.warning.message"))
+            return
+
+        if not html_content:
+            self.warn_aes_key_unavailable()
             return
 
         try:
@@ -501,7 +519,7 @@ class SettingsDialog(QDialog):
         self.setWindowFlags(flags)
         self.show()
         if save:
-            self.save(False)
+            self._save_current_config(ALWAYS_ON_TOP=checked)
 
     def open_excluded_dialog(self, list_type):
         ExcludedListDialog.open_ExcludedListDialog(list_type, self)
@@ -679,8 +697,8 @@ Terminal=false
             i18n_bridge.status_changed.emit("")
             CustomMessageBox.show_info(self, get("settings.reset.info.title"), get("settings.reset.info.message"))
 
-    def update_theme(self):
-
+    def _save_current_config(self, **changes):
+        """Salva la configurazione in uso con le sole modifiche indicate, ignorando i campi non ancora confermati."""
         save_settings(
             {
                 "MATTERMOST_WS_URL": config.get("MATTERMOST_WS_URL", ""),
@@ -701,15 +719,21 @@ Terminal=false
                 "RETRY_LOGIC_MAX_ATTEMPTS": config.get("RETRY_LOGIC_MAX_ATTEMPTS", 5),
                 "TG_HTTP_TIMEOUT": config.get("TG_HTTP_TIMEOUT", 5),
                 "LOG_LEVEL": config.get("LOG_LEVEL", "INFO"),
-                "THEME": "dark" if config.get("THEME", "light") == "light" else "light",
-                "LANGUAGE": config.get("LANGUAGE", get_system_locale())
+                "THEME": config.get("THEME", "light"),
+                "LANGUAGE": config.get("LANGUAGE", get_system_locale()),
+                **changes
             }
         )
+
+    def update_theme(self):
+        self._save_current_config(THEME="dark" if config.get("THEME", "light") == "light" else "light")
 
         if self.controller and hasattr(self.controller, "on_save_settings"):
             self.controller.on_save_settings()
 
     def save(self, showMessage=True):
+        previous_connection = mattermost_listener.get_connection_settings()
+
         save_settings(
             {
                 "MATTERMOST_WS_URL": self.txt_ws_url.text().strip(),
@@ -735,9 +759,27 @@ Terminal=false
             }
         )
 
-        if showMessage == True:
+        # Il pulsante Salva riconnette sempre, la chiusura della finestra solo se URL o token sono cambiati
+        if showMessage or mattermost_listener.get_connection_settings() != previous_connection:
             mattermost_listener.reconnect_websocket()
+
+        if showMessage:
             CustomMessageBox.show_info(self, get("settings.save.title"), get("settings.save.message"))
+
+            if self.toggle_aes.isChecked():
+                try:
+                    get_or_create_aes_key()
+                except AesKeyUnavailableError:
+                    self.warn_aes_key_unavailable()
+
+            self.warn_plaintext_sensitive_data()
+
+    def warn_aes_key_unavailable(self):
+        CustomMessageBox.show_warning(self, get("settings.aes.unavailable.title"), get("settings.aes.unavailable.message"))
+
+    def warn_plaintext_sensitive_data(self):
+        if has_plaintext_sensitive_data():
+            CustomMessageBox.show_warning(self, get("settings.plaintext.title"), get("settings.plaintext.message"))
 
     def update_service_indicator_ui(self, checked):
         if checked == False:

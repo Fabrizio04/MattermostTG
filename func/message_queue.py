@@ -6,12 +6,14 @@ from logger import log
 from func.i18n import get
 from settings import config
 from model.FailedMessage import FailedMessage
+from model.DocumentMessage import DocumentMessage
+from model.PendingMessage import PendingMessage
 
 message_retry_queue = queue.Queue()
 _worker_running = True
 _worker_thread = None
 
-def enqueue_failed_message(notification_msg: str):
+def enqueue_failed_message(notification_msg: str | DocumentMessage | PendingMessage):
     """
     Aggiunge un messaggio fallito alla coda di tentativi.
     """
@@ -25,6 +27,7 @@ def _retry_worker():
     Thread worker che ciclicamente controlla la coda e ritenta l'invio.
     """
     from func.message import send_telegram
+    from func.format_notification import format_notification
 
     global _worker_running
     log.debug(get("log.message_queue.start"))
@@ -36,8 +39,26 @@ def _retry_worker():
         if not message_retry_queue.empty():
             msg_obj = message_retry_queue.get()
 
+            if isinstance(msg_obj.notification_msg, PendingMessage):
+                pending = msg_obj.notification_msg
+                message = format_notification(pending.create_at_ms, pending.channel, pending.sender, pending.message_text)
+
+                # L'attesa della chiave AES non consuma i tentativi di invio
+                if isinstance(message, PendingMessage):
+                    message_retry_queue.put(msg_obj)
+                    message_retry_queue.task_done()
+                    time.sleep(retry_interval)
+                    continue
+
+                # Errore di cifratura, già scritto nel log
+                if not message:
+                    message_retry_queue.task_done()
+                    continue
+
+                msg_obj.notification_msg = message
+
             if msg_obj.attempts >= max_attempts:
-                log.error(f"{get('log.message_queue.discarded').format(max_attempts=max_attempts)}{get('log.message_queue.discarded_text').format(msg=msg_obj.notification_msg[:30])}")
+                log.error(f"{get('log.message_queue.discarded').format(max_attempts=max_attempts)}{get('log.message_queue.discarded_text').format(msg=str(msg_obj.notification_msg)[:30])}")
                 message_retry_queue.task_done()
                 continue
 

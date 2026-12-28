@@ -18,13 +18,16 @@ current_ws = None
 main_loop = None
 user_id = None
 
+def get_connection_settings():
+    """URL e token di Mattermost attualmente configurati."""
+    return config.get("MATTERMOST_WS_URL"), config.get("MATTERMOST_TOKEN")
+
 async def mattermost_listener():
     global running, service_active, current_ws, main_loop, user_id
     main_loop = asyncio.get_running_loop()
 
     while running:
-        ws_url = config.get("MATTERMOST_WS_URL")
-        token = config.get("MATTERMOST_TOKEN")
+        ws_url, token = get_connection_settings()
 
         if not ws_url or not token:
             await asyncio.sleep(int(config.get("WS_RECONNECT_TIMEOUT", 5)))
@@ -36,6 +39,10 @@ async def mattermost_listener():
             log.debug(get("log.listener.ws_connection"))
             async with websockets.connect(ws_url) as ws:
                 current_ws = ws
+
+                # URL o token cambiati durante la connessione: si riparte con quelli nuovi
+                if get_connection_settings() != (ws_url, token):
+                    continue
 
                 auth_payload = {
                     "seq": 1,

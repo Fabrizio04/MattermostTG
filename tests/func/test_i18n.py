@@ -53,3 +53,16 @@ def test_load_language_from_config(tmp_path, monkeypatch):
     i18n.load_language()
 
     assert i18n.get("welcome") == "Bienvenido"
+
+def test_missing_strings_are_taken_from_internal_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(i18n, "I18N_PATH", tmp_path)
+    (tmp_path / "it_IT.json").write_text(json.dumps({"main": {"save": "Personalizzato"}}), encoding="utf-8")
+
+    monkeypatch.setattr(i18n, "config", {"LANGUAGE": "it_IT"})
+    monkeypatch.setattr(i18n, "translations", {})
+
+    i18n.load_language()
+
+    assert i18n.get("main.save") == "Personalizzato"
+    assert i18n.get("main.cancel") == "Annulla"
+    assert i18n.get("document.filename") == "messaggio"

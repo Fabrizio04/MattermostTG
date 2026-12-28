@@ -2,6 +2,7 @@ import time
 from func import message_queue
 from unittest.mock import patch, MagicMock
 from model.FailedMessage import FailedMessage
+from model.PendingMessage import PendingMessage
 
 def test_failed_message_model():
     msg_text = "Test notifica fallita"
@@ -110,4 +111,30 @@ def test_retry_worker_max_attempts_discard(mock_send_telegram, mock_sleep, monke
         pass
 
     mock_send_telegram.assert_not_called()
+    assert message_queue.message_retry_queue.empty()
+
+@patch("func.message.send_telegram", return_value=True)
+@patch("func.format_notification.format_notification")
+def test_retry_worker_waits_for_aes_key(mock_format, mock_send_telegram, monkeypatch):
+    monkeypatch.setattr(message_queue, "config", {"RETRY_LOGIC_TIMEOUT": 1, "RETRY_LOGIC_MAX_ATTEMPTS": 2})
+    monkeypatch.setattr(message_queue, "_worker_running", True)
+
+    while not message_queue.message_retry_queue.empty():
+        message_queue.message_retry_queue.get()
+
+    pending = PendingMessage(1, "general", "Mario", "segreto")
+    fm = FailedMessage(pending)
+    message_queue.message_retry_queue.put(fm)
+
+    # 5 attese, più dei tentativi massimi, poi la chiave torna leggibile
+    mock_format.side_effect = [pending] * 5 + ["`cifrato`"]
+
+    with patch("func.message_queue.time.sleep", side_effect=[None] * 5 + [InterruptedError]):
+        try:
+            message_queue._retry_worker()
+        except InterruptedError:
+            pass
+
+    mock_send_telegram.assert_called_once_with("`cifrato`", is_retry=True)
+    assert fm.attempts == 1
     assert message_queue.message_retry_queue.empty()

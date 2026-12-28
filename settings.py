@@ -3,10 +3,10 @@ import re
 import sys
 import json
 import keyring
+import threading
 
-from logger import log
+from logger import log, get_custom_config_path, find_config_file
 from pathlib import Path
-from keyring.errors import KeyringError
 
 from func.get_system_locale import get_system_locale
 
@@ -45,10 +45,45 @@ VALID_THEMES = {"light", "dark"}
 URL_REGEX = re.compile(r"^wss?://[^\s/$.?#].[^\s]*$")
 LANG_REGEX = re.compile(r"^[a-z]{2}_[A-Z]{2}$")
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR"}
-SENSITIVE_KEYS = ["MATTERMOST_TOKEN", "TELEGRAM_BOT_TOKEN","AES_ENCRYPTION_KEY"]
+TOKEN_KEYS = ["MATTERMOST_TOKEN", "TELEGRAM_BOT_TOKEN"]
+SENSITIVE_KEYS = TOKEN_KEYS + ["AES_ENCRYPTION_KEY"]
 HEADLESS_KEYS = ["PORT","HTTP_USER","HTTP_PASS"]
 
+# Argomenti e ENV che non valgono se è in uso un file di configurazione.
+# LANGUAGE è esclusa: su Linux è spesso già impostata dal sistema.
+HEADLESS_OPTIONS = {
+    "--port": "PORT",
+    "--http-user": "HTTP_USER",
+    "--http-pass": "HTTP_PASS",
+    "--ws-url": "MATTERMOST_WS_URL",
+    "--token": "MATTERMOST_TOKEN",
+    "--bot-token": "TELEGRAM_BOT_TOKEN",
+    "--chat-id": "TELEGRAM_CHAT_ID",
+    "--excluded-senders": "EXCLUDED_SENDERS",
+    "--excluded-channels": "EXCLUDED_CHANNELS",
+    "--echo-suppression": "ECHO_SUPPRESSION_ENABLED",
+    "--anonymous-mode": "ANONYMOUS_MODE",
+    "--include-sender": "INCLUDE_SENDER",
+    "--include-channel": "INCLUDE_CHANNEL",
+    "--include-message": "INCLUDE_MESSAGE",
+    "--aes-enabled": "AES_ENCRYPTION_ENABLED",
+    "--aes-key": "AES_ENCRYPTION_KEY",
+    "--ws-val": "WS_RECONNECT_TIMEOUT",
+    "--retry-val": "RETRY_LOGIC_TIMEOUT",
+    "--attempts-val": "RETRY_LOGIC_MAX_ATTEMPTS",
+    "--tg-http-val": "TG_HTTP_TIMEOUT",
+    "--log-level": "LOG_LEVEL",
+    "--lang": None
+}
+
+# Token che non è stato possibile leggere dal keyring (es. portachiavi ancora bloccato all'avvio)
+_unread_tokens = set()
+
+# GUI, listener e coda di retry girano in thread diversi: evita scritture sovrapposte
+settings_lock = threading.RLock()
+
 def _load(file_path):
+    """Carica il file nella configurazione in memoria e ne restituisce il contenuto."""
     global config
     
     if os.path.exists(file_path):
@@ -56,21 +91,50 @@ def _load(file_path):
             with open(file_path, "r", encoding="utf-8") as f:
                 saved_data = json.load(f)
                 config.update(saved_data)
+                return saved_data
         except Exception as e:
             from func.i18n import get
             log.error(f"{get('log.settings.error_load')} {e}")
 
-def _load_custom(file_path):
-    if not os.path.exists(file_path):
-        _load(CONFIG_FILE_PATH)
-    else:
-        _load(file_path)
+    return {}
+
+def _get_provided_options():
+    """Impostazioni passate da riga di comando o variabili d'ambiente."""
+    provided = []
+    for option, env in HEADLESS_OPTIONS.items():
+        if any(arg == option or arg.startswith(f"{option}=") for arg in sys.argv[1:]):
+            provided.append(option)
+        elif env and os.getenv(env):
+            provided.append(env)
+    return provided
+
+def _load_headless_file(custom_path):
+    """Regola: o il file di configurazione, o gli argomenti/ENV, mai entrambi.
+    Restituisce False se non c'è un file, quindi valgono gli argomenti/ENV."""
+    from func.i18n import get
+
+    config_file = find_config_file(custom_path, CONFIG_FILE_PATH)
+
+    if custom_path and config_file != custom_path:
+        fallback = "log.settings.config_not_found_default" if config_file else "log.settings.config_not_found_args"
+        log.warning(get(fallback).format(path=custom_path, default=CONFIG_FILE_PATH))
+
+    if not config_file:
+        return False
+
+    _load(config_file)
+
+    ignored = _get_provided_options()
+    if ignored:
+        log.warning(get("log.settings.options_ignored").format(path=config_file, options=", ".join(ignored)))
+
+    return True
 
 def load_settings(args = None):
     global config
 
     if args and args.headless:
-        if args.config == "":
+        if not _load_headless_file(args.config):
             config["MATTERMOST_WS_URL"] = args.ws_url
             config["MATTERMOST_TOKEN"] = args.token
             config["TELEGRAM_BOT_TOKEN"] = args.bot_token
@@ -93,44 +157,64 @@ def load_settings(args = None):
             config["PORT"] = args.port
             config["HTTP_USER"] = args.http_user
             config["HTTP_PASS"] = args.http_pass
-        else:
-            _load_custom(args.config)
     else:
-        _load(CONFIG_FILE_PATH)
-        try:
-            config["MATTERMOST_TOKEN"] = keyring.get_password(APP_NAME, "MATTERMOST_TOKEN") or ""
-            config["TELEGRAM_BOT_TOKEN"] = keyring.get_password(APP_NAME, "TELEGRAM_BOT_TOKEN") or ""
-        except (KeyringError, Exception) as e:
-            from func.i18n import get
-            log.error(f"{get('log.settings.error_keyring')} {e}")
-            config["MATTERMOST_TOKEN"] = config.get("MATTERMOST_TOKEN", "")
-            config["TELEGRAM_BOT_TOKEN"] = config.get("TELEGRAM_BOT_TOKEN", "")
+        saved_data = _load(CONFIG_FILE_PATH)
 
-def handle_imported_sensitive_data():
-    """Verifica la presenza di chiavi sensibili nel JSON importato,
-    le sposta nel keyring di sistema e le rimuove dal file."""
+        for key in TOKEN_KEYS:
+            # Un token è nel file solo se il keyring non l'ha accettato, quindi è il valore più recente
+            if saved_data.get(key):
+                _unread_tokens.discard(key)
+                continue
+            try:
+                config[key] = keyring.get_password(APP_NAME, key) or ""
+                _unread_tokens.discard(key)
+            except Exception as e:
+                from func.i18n import get
+                log.error(f"{get('log.settings.error_keyring')} {e}")
+                config[key] = config.get(key) or ""
+                if not config[key]:
+                    _unread_tokens.add(key)
+
+def read_sensitive_data():
+    """Dati sensibili presenti in chiaro nel file (solo se il keyring non li ha accettati)."""
     try:
         with open(CONFIG_FILE_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
-        
-        updated = False        
-        
-        for json_key in SENSITIVE_KEYS:
-            if json_key in data:
-                try:
-                    keyring.set_password(APP_NAME, json_key, data[json_key])
-                except (KeyringError, Exception) as e:
-                    from func.i18n import get
-                    log.error(f"{get('log.settings.error_save_keyring')} {e}")
-                del data[json_key]
-                updated = True
-                
-        if updated:
-            with open(CONFIG_FILE_PATH, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4)
-    except Exception as e:
+        return {key: data[key] for key in SENSITIVE_KEYS if data.get(key)}
+    except Exception:
+        return {}
+
+def has_plaintext_sensitive_data():
+    return bool(read_sensitive_data())
+
+def _store_sensitive_data(data):
+    """Sposta i dati sensibili nel keyring e restituisce i dati da scrivere nel file.
+    Nel file restano solo i valori che il keyring non ha accettato, per non perderli."""
+    remaining = dict(data)
+
+    for key in SENSITIVE_KEYS:
+        value = remaining.get(key)
+        # Un valore vuoto solo perché il keyring non era leggibile non deve sovrascrivere quello salvato
+        if value is None or (value == "" and key in _unread_tokens):
+            remaining.pop(key, None)
+            continue
+        try:
+            keyring.set_password(APP_NAME, key, value)
+            # Alcuni backend (es. keyring disabilitato) non danno errore ma non salvano nulla
+            if (keyring.get_password(APP_NAME, key) or "") != value:
+                raise RuntimeError(key)
+            del remaining[key]
+        except Exception as e:
+            from func.i18n import get
+            log.error(f"{get('log.settings.error_save_keyring')} {e}")
+            if value == "":
+                del remaining[key]
+
+    if any(key in remaining for key in SENSITIVE_KEYS):
         from func.i18n import get
-        log.error(f"{get('log.settings.error_sensitive_data')} {e}")
+        log.warning(get("log.settings.plaintext_sensitive_data"))
+
+    return remaining
 
 def validate_config(config_data: dict) -> bool:
     """Valida la struttura e i valori di un dizionario di configurazione.
@@ -235,42 +319,74 @@ def reset_settings():
     config["THEME"] = "light"
     config["LANGUAGE"] = get_system_locale()
 
-def save_settings_headless(new_config_data):
-    custom_config = None
-
+def _merge_config(new_config_data, settings_path):
+    """Unisce i nuovi valori a quelli già presenti nel file, per non perdere le chiavi non inviate.
+    Se il file non è leggibile parte dalla configurazione in memoria."""
     try:
-        if "--config" in sys.argv:
-            idx = sys.argv.index("--config")
-            if idx + 1 < len(sys.argv):
-                custom_config = sys.argv[idx + 1]
-    except Exception:
-        pass
+        with open(settings_path, "r", encoding="utf-8") as f:
+            current_data = json.load(f)
+        if not isinstance(current_data, dict):
+            raise ValueError(settings_path)
+    except Exception as e:
+        from func.i18n import get
+        log.error(f"{get('log.settings.error_load')} {e}")
+        current_data = config
 
-    if not custom_config:
-        custom_config = os.getenv("CONFIG_PATH", "")
+    return {**current_data, **new_config_data}
 
-    if custom_config:
-        if os.path.exists(custom_config):
-            _save(new_config_data, custom_config)
-        elif os.path.exists(CONFIG_FILE_PATH):
-            _save(new_config_data, CONFIG_FILE_PATH)
+def save_settings_headless(new_config_data):
+    """Salva i valori ricevuti sul file di configurazione, se l'app ne usa uno.
+    Restituisce:
+        - "file" se il salvataggio è riuscito
+        - "memory" se non c'è un file (es. Docker con variabili d'ambiente)
+        - "error" se il file c'è ma la scrittura è fallita
+    """
+    path = find_config_file(get_custom_config_path(), CONFIG_FILE_PATH)
+
+    if not path:
+        return "memory"
+
+    return "file" if _save(_merge_config(new_config_data, path), path) else "error"
 
 def save_settings(new_config_data):
+    # I dati sensibili rimasti nel file e non presenti nei nuovi dati vanno conservati
+    with settings_lock:
+        data = {**read_sensitive_data(), **new_config_data}
+        saved = _save(_store_sensitive_data(data), CONFIG_FILE_PATH, private=True)
+        load_settings()
+        return saved
 
-    _save(
-        new_config_data,
-        CONFIG_FILE_PATH
-    )
+def store_sensitive_value(key, value):
+    """Salva un singolo dato sensibile nel keyring o, se non disponibile, nel file di configurazione."""
+    with settings_lock:
+        data = {key: value}
+        file_exists = os.path.exists(CONFIG_FILE_PATH)
+        if file_exists:
+            data = _merge_config(data, CONFIG_FILE_PATH)
 
-    handle_imported_sensitive_data()
-    load_settings()
+        remaining = _store_sensitive_data(data)
+        if not remaining and not file_exists:
+            return True
+        return _save(remaining, CONFIG_FILE_PATH, private=True)
 
-def _save(new_config_data, settings_path):
+def open_private(path, flags):
+    """Apre il file rendendolo accessibile solo all'utente corrente (Linux e macOS)."""
+    fd = os.open(path, flags, 0o600)
+    if os.name == "posix":
+        try:
+            os.fchmod(fd, 0o600)
+        except OSError:
+            pass
+    return fd
+
+def _save(new_config_data, settings_path, private=False):
     try:
-        with open(settings_path, "w", encoding="utf-8") as f:
+        with open(settings_path, "w", encoding="utf-8", opener=open_private if private else None) as f:
             json.dump(new_config_data, f, indent=4)
         from func.i18n import get
         log.debug(get("log.settings.saved"))
+        return True
     except Exception as e:
         from func.i18n import get
         log.error(f"{get('log.settings.error_save_settings')} {e}")
+        return False

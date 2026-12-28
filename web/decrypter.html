@@ -73,7 +73,11 @@
     </div>
 
     <label>===PAYLOAD===:</label>
-    <textarea id="payloadBase64" rows="4" placeholder="===PLACEHOLDER==="></textarea>
+    <div style="display: flex; gap: 8px; align-items: center;">
+        <textarea id="payloadBase64" rows="4" placeholder="===PLACEHOLDER===" style="flex: 1;"></textarea>
+        <input type="file" id="filePayloadInput" style="display: none;" accept=".txt">
+        <button id="btnLoadPayload" style="margin: 0; width: auto; padding: 10px 14px; background: #334155;">📁 ===UPLOAD===</button>
+    </div>
 
     <button id="decifra" disabled>🔓 ===BTN_DECRYPT===</button>
 
@@ -111,6 +115,23 @@
                 aggiornaStatoBottoni();
             };
             reader.readAsText(file);
+        });
+
+        const filePayloadInput = document.getElementById('filePayloadInput');
+
+        document.getElementById('btnLoadPayload').addEventListener("click", () => {
+            filePayloadInput.click();
+        });
+
+        filePayloadInput.addEventListener("change", async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Rimuoviamo tutto ciò che non è Base64 (spazi, ritorni a capo, apici inversi)
+            inputPayload.value = (await file.text()).replace(/[^A-Za-z0-9+/=]/g, '');
+            // Permette di ricaricare lo stesso file
+            filePayloadInput.value = "";
+            aggiornaStatoBottoni();
         });
 
         aggiornaStatoBottoni = () => {

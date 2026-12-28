@@ -59,3 +59,23 @@ def test_mattermost_listener_flow():
             pass
         finally:
             mattermost_listener.running = False
+
+def test_listener_restarts_if_token_changes_while_connecting():
+    current = {"MATTERMOST_WS_URL": "wss://test.com", "MATTERMOST_TOKEN": "vecchio", "WS_RECONNECT_TIMEOUT": 1}
+
+    def stop(_):
+        mattermost_listener.running = False
+
+    with patch("mattermost_listener.config", current), \
+         patch("mattermost_listener.fetch_user_id", side_effect=lambda *a: current.update(MATTERMOST_TOKEN="nuovo")), \
+         patch("mattermost_listener.websockets.connect") as mock_connect, \
+         patch("asyncio.sleep", side_effect=AsyncMock(side_effect=stop)):
+        ws = AsyncMock()
+        mock_connect.return_value.__aenter__.return_value = ws
+        mock_connect.return_value.__aexit__.return_value = False
+        mattermost_listener.running = True
+        asyncio.run(mattermost_listener.mattermost_listener())
+
+    ws.send.assert_not_called()
+    mattermost_listener.running = True
+    mattermost_listener.main_loop = None

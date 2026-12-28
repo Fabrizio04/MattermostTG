@@ -13,10 +13,50 @@ from func.i18n import load_language, get
 from func.openapi import get_openapi_spec
 from settings import (
     save_settings_headless,
-    config, validate_config
+    config, validate_config, SENSITIVE_KEYS
 )
 
 httpd = None
+
+SAVE_MESSAGES = {
+    "file": "settings.save.message",
+    "memory": "settings.save.message_memory",
+    "error": "settings.save.message_file_error"
+}
+
+MASK = "***"
+
+# Senza credenziali HTTP questi valori sono mascherati nelle risposte
+MASKED_KEYS = SENSITIVE_KEYS + ["HTTP_USER", "HTTP_PASS"]
+
+# Senza credenziali HTTP questi valori non sono modificabili. Oltre ai segreti, comprende ciò che
+# permetterebbe di ottenerli o di dirottare i messaggi (es. un URL che riceve il token Mattermost)
+PROTECTED_KEYS = MASKED_KEYS + ["MATTERMOST_WS_URL", "TELEGRAM_CHAT_ID", "AES_ENCRYPTION_ENABLED"]
+
+def has_credentials():
+    return bool(config.get("HTTP_USER", "") and config.get("HTTP_PASS", ""))
+
+def get_visible_config():
+    if has_credentials():
+        return config
+    return {key: MASK if key in MASKED_KEYS and value else value for key, value in config.items()}
+
+def split_protected_values(new_config_data):
+    """Restituisce i valori applicabili e l'elenco delle chiavi rifiutate."""
+    allowed = {}
+    rejected = []
+
+    for key, value in new_config_data.items():
+        # Valore mascherato rimandato indietro dopo una GET: non deve sostituire quello vero
+        if key in MASKED_KEYS and value == MASK:
+            continue
+        if key in PROTECTED_KEYS and not has_credentials():
+            if value != config.get(key):
+                rejected.append(key)
+            continue
+        allowed[key] = value
+
+    return allowed, rejected
 
 class ReusableTCPServer(socketserver.TCPServer):
     allow_reuse_address = True
@@ -25,7 +65,7 @@ class HeadlessHTTPServer(http.server.BaseHTTPRequestHandler):
     
     def _check_auth(self):
 
-        if not config.get("HTTP_USER","") or not config.get("HTTP_PASS",""):
+        if not has_credentials():
             return True
             
         auth_header = self.headers.get("Authorization")
@@ -103,17 +143,21 @@ class HeadlessHTTPServer(http.server.BaseHTTPRequestHandler):
             self._send_json(status_data)
 
         elif path == "/config":            
-            self._send_json(config)
+            self._send_json(get_visible_config())
 
         elif path == "/decrypter":
             
-            include_key = query_params.get("includeKey", ["false"])[0].lower() == "true"
+            include_key = query_params.get("includeKey", ["false"])[0].lower() == "true" and has_credentials()
                         
             try:
                 html_content = get_decrypter(include_key)
 
                 if html_content == "NF":
                     raise Exception("decrypter.html")
+
+                if not html_content:
+                    self._send_json({"status": "error", "message": get("log.aes.error_key_unavailable")}, status=500)
+                    return
 
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -127,7 +171,7 @@ class HeadlessHTTPServer(http.server.BaseHTTPRequestHandler):
         elif path == "/openapi.json":
             spec = get_openapi_spec()
 
-            if config.get("HTTP_USER","") and config.get("HTTP_PASS",""):
+            if has_credentials():
                 spec["components"] = {
                     "securitySchemes": {
                         "basicAuth": {
@@ -170,11 +214,29 @@ class HeadlessHTTPServer(http.server.BaseHTTPRequestHandler):
                 new_config_data = json.loads(body.decode("utf-8"))
                 if not validate_config(new_config_data):
                     raise Exception(get("settings.import.validate_config_err"))
-                save_settings_headless(new_config_data)
+
+                new_config_data, rejected = split_protected_values(new_config_data)
+                if rejected and not new_config_data:
+                    self._send_json({
+                        "status": "error",
+                        "rejected_keys": rejected,
+                        "message": get("http.credentials_required")
+                    }, status=403)
+                    return
+
+                result = save_settings_headless(new_config_data)
                 config.update(new_config_data)
                 mattermost_listener.reconnect_websocket()
                 load_language()
-                self._send_json({"status": "success", "message": get("settings.save.message")})
+                response = {
+                    "status": "success",
+                    "saved_to_file": result == "file",
+                    "message": get(SAVE_MESSAGES[result])
+                }
+                if rejected:
+                    response["rejected_keys"] = rejected
+                    response["message"] += f" {get('http.credentials_required')}"
+                self._send_json(response)
             except Exception as e:
                 self._send_json({"status": "error", "message": str(e)}, status=400)
 
@@ -200,6 +262,8 @@ class HeadlessHTTPServer(http.server.BaseHTTPRequestHandler):
         server_address = ("", port)
         httpd = ReusableTCPServer(server_address, HeadlessHTTPServer)
         log.info(get("log.http_server.start").format(port=port))
+        if not has_credentials():
+            log.warning(get("log.http_server.no_credentials"))
         httpd.serve_forever()
 
     @staticmethod

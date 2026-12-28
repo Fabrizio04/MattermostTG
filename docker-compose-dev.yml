@@ -10,6 +10,9 @@ services:
     environment:
       - HEADLESS=True
       - LOG_LEVEL=DEBUG
+      # Credenziali API: senza, i dati sensibili sono mascherati e non modificabili
+      # - HTTP_USER=my_user
+      # - HTTP_PASS=my_password
       - MATTERMOST_WS_URL=wss://mattermost.tuodominio.it/api/v4/websocket
       - MATTERMOST_TOKEN=my_mattermost_token
       - TELEGRAM_BOT_TOKEN=my_bot_token

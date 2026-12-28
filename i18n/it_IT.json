@@ -1,7 +1,7 @@
 {
     "_metadata": {
         "language_name": "Italiano (Italian)",
-        "version": "1.0.5",
+        "version": "1.0.7",
         "author": "Fabrizio Amorelli",
         "contact": "https://github.com/Fabrizio04",
         "flag_base64": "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"
@@ -81,6 +81,7 @@
                 "title": "Errore",
                 "message": "Impossibile importare:"
             },
+            "save_err": "Impossibile scrivere il file di configurazione, controllare il log.",
             "validate_config_err": "Validazione fallita! Verificare la configurazione"
         },
         "export": {
@@ -109,6 +110,10 @@
             }
         },
         "aes": {
+            "unavailable": {
+                "title": "Chiave AES non leggibile",
+                "message": "Impossibile leggere la chiave AES dal portachiavi di sistema.\nI messaggi cifrati restano in attesa finché torna disponibile.\nSe il portachiavi non è presente, usare 'Rigenera chiave' per crearne una nuova."
+            },
             "regeneration": {
                 "ask": {
                     "title": "Rigenera Chiave",
@@ -116,7 +121,8 @@
                 },
                 "info": {
                     "title": "Chiave Rigenerata",
-                    "message": "La nuova chiave AES-256 è stata generata e salvata nel keyring."
+                    "message": "La nuova chiave AES-256 è stata generata e salvata nel keyring.",
+                    "message_file": "La nuova chiave AES-256 è stata generata.\nIl portachiavi di sistema non è disponibile, quindi è salvata in chiaro nel file di configurazione."
                 },
                 "critical": {
                     "title": "Errore",
@@ -125,7 +131,6 @@
             },
             "key": {
                 "caption": "Salva Chiave AES",
-                "filename": "chiave_aes",
                 "info": {
                     "title": "Download",
                     "message": "Chiave salvata con successo!"
@@ -169,7 +174,13 @@
         },
         "save": {
             "title": "Salvato",
-            "message": "Le impostazioni sono state salvate!"
+            "message": "Le impostazioni sono state salvate!",
+            "message_memory": "Impostazioni applicate solo in memoria: nessun file di configurazione in uso, al riavvio andranno perse.",
+            "message_file_error": "Impostazioni applicate solo in memoria: impossibile scrivere il file di configurazione, controllare il log."
+        },
+        "plaintext": {
+            "title": "Attenzione",
+            "message": "Il portachiavi di sistema non è disponibile.\nI dati sensibili (token e chiave AES) sono salvati in chiaro nel file di configurazione."
         },
         "check_on_close": {
             "title": "Modifiche non salvate",
@@ -253,16 +264,20 @@
         },
         "settings": {
             "error_load": "Errore caricamento json:",
-            "error_sensitive_data": "Errore durante la gestione dei dati sensibili in import:",
+            "plaintext_sensitive_data": "Portachiavi di sistema non disponibile: dati sensibili salvati in chiaro nel file di configurazione",
             "error_validate_config": "Errore durante la validazione dei dati in import:",
             "error_keyring": "Errore caricamento keyring (sistema o backend non supportato):",
             "saved": "Impostazioni salvate con successo.",
+            "config_not_found_default": "File di configurazione {path} non trovato, uso quello predefinito: {default}",
+            "config_not_found_args": "File di configurazione {path} non trovato e nessun file predefinito: uso argomenti e variabili d'ambiente",
+            "options_ignored": "File di configurazione in uso ({path}), opzioni ignorate: {options}. Per usarle, inserirle nel file",
             "error_save_settings": "Errore salvataggio json:",
             "error_save_keyring": "Errore salvataggio keyring:",
             "error_reset": "Errore rimozione file config:",
             "error_regedit": "Errore gestione avvio automatico Windows:"
         },
         "aes": {
+            "key_not_readable": "Chiave AES non leggibile, messaggio in attesa:",
             "error_fs_read": "Errore durante la lettura della chiave AES da file:",
             "key_saved": "Chiave AES generata e salvata con successo su filesystem.",
             "error_fs_save": "Errore durante il salvataggio della chiave AES su file:",
@@ -293,7 +308,8 @@
             "missing_tk_id": "Token Telegram o Chat ID mancanti!",
             "notify_sent": "Notifica inviata con successo su Telegram",
             "http_error": "Errore invio Telegram HTTP",
-            "error": "Errore durante l'invio a Telegram:"
+            "error": "Errore durante l'invio a Telegram:",
+            "markdown_fallback": "Markdown non valido, invio come testo semplice"
         },
         "utils": {
             "ico_nf": "File icona non trovato:"
@@ -303,6 +319,7 @@
             "clear": "File di log svuotato dall'utente."
         },
         "http_server": {
+            "no_credentials": "API HTTP senza credenziali: dati sensibili mascherati e non modificabili. Impostare HTTP_USER e HTTP_PASS per l'accesso completo",
             "start": "Server HTTP avviato sulla porta {port}",
             "stop": "Server HTTP terminato"
         },
@@ -320,7 +337,7 @@
         "port": "Porta TCP per il server HTTP di controllo/status (default: 8080).",
         "http_user": "Username per autenticazione basica per il server HTTP",
         "http_pass": "Password per autenticazione basica per il server HTTP",
-        "config": "Percorso del file di configurazione JSON.",
+        "config": "Percorso del file di configurazione JSON (se presente, gli altri argomenti e ENV vengono ignorati).",
         "aes_key": "Chiave privata (AES-256) in formato HEX.",
         "log_level": "Livello logging (default INFO).",
         "lang": "Imposta la lingua (formato BCP 47)."
@@ -351,11 +368,20 @@
             "responses": "Pagina HTML"
         }
     },
+    "http": {
+        "credentials_required": "I valori in rejected_keys non sono stati modificati: servono HTTP_USER e HTTP_PASS."
+    },
+    "document": {
+        "caption": "Messaggio completo nel file allegato.",
+        "caption_encrypted": "Messaggio cifrato nel file allegato.",
+        "filename": "messaggio",
+        "filename_encrypted": "messaggio_cifrato"
+    },
     "decrypter": {
         "key": "Chiave AES-256 (Hex 64 caratteri)",
         "upload": "Carica",
         "payload": "Messaggio",
-        "placeholder": "Incolla qui il testo ricevuto…",
+        "placeholder": "Incolla qui il testo ricevuto o carica il file allegato…",
         "btn_decrypt": "Decifra Messaggio",
         "message": "Messaggio in Chiaro",
         "btn_copy": "Copia Messaggio",

@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import json
 import logging
@@ -14,12 +15,34 @@ except Exception:
 LOG_FILE_PATH = os.path.join(APP_DIR, "mattermosttg.log")
 CONFIG_FILE_PATH = os.path.join(APP_DIR, "mattermosttg.json")
 
+def get_cli_arg(name):
+    """Legge un argomento da riga di comando, sia come "--nome valore" sia come "--nome=valore"."""
+    for idx, arg in enumerate(sys.argv):
+        if arg == name and idx + 1 < len(sys.argv):
+            return sys.argv[idx + 1]
+        if arg.startswith(f"{name}="):
+            return arg.split("=", 1)[1]
+    return ""
+
+def get_custom_config_path():
+    """Percorso del file di configurazione custom (--config o ENV CONFIG_PATH)."""
+    return get_cli_arg("--config") or os.getenv("CONFIG_PATH", "")
+
+def find_config_file(custom_path, default_path):
+    """File di configurazione da usare in modalità headless: quello indicato o, se non esiste, quello predefinito.
+    Restituisce una stringa vuota se non è stato indicato o se non esiste nessuno dei due."""
+    if custom_path:
+        for path in (custom_path, default_path):
+            if os.path.exists(path):
+                return path
+    return ""
+
 def get_initial_log_level():
     """
     Determina il livello di log iniziale:
     - Se headless:
-        1. Cerca un file di configurazione custom (--config o ENV CONFIG_PATH).
-        2. Se assente, cerca --log-level da CLI.
+        1. Se è in uso un file di configurazione (--config o ENV CONFIG_PATH), vale solo quello.
+        2. Altrimenti cerca --log-level da CLI.
         3. Se assente, cerca nella ENV (LOG_LEVEL).
     - Se non headless (GUI):
         - Legge direttamente dal file di configurazione standard JSON (CONFIG_FILE_PATH).
@@ -29,42 +52,18 @@ def get_initial_log_level():
     is_headless = "--headless" in sys.argv or os.getenv("HEADLESS", "false").lower() == "true"
 
     if is_headless:
-        custom_config = None
-        try:
-            if "--config" in sys.argv:
-                idx = sys.argv.index("--config")
-                if idx + 1 < len(sys.argv):
-                    custom_config = sys.argv[idx + 1]
-        except Exception:
-            pass
+        config_file = find_config_file(get_custom_config_path(), CONFIG_FILE_PATH)
 
-        if not custom_config:
-            custom_config = os.getenv("CONFIG_PATH", "")
-
-        if custom_config:
+        if config_file:
             try:
-                if os.path.exists(custom_config):
-                    with open(custom_config, "r", encoding="utf-8") as f:
-                        data = json.load(f)
-                        if "LOG_LEVEL" in data:
-                            return data["LOG_LEVEL"].upper()
-                elif os.path.exists(CONFIG_FILE_PATH):
-                    with open(CONFIG_FILE_PATH, "r", encoding="utf-8") as f:
-                        data = json.load(f)
-                        if "LOG_LEVEL" in data:
-                            return data["LOG_LEVEL"].upper()
+                with open(config_file, "r", encoding="utf-8") as f:
+                    return json.load(f).get("LOG_LEVEL", "INFO").upper()
             except Exception:
-                pass
+                return "INFO"
 
-        try:
-            if "--log-level" in sys.argv:
-                idx = sys.argv.index("--log-level")
-                if idx + 1 < len(sys.argv):
-                    cli_level = sys.argv[idx + 1]
-                    if cli_level:
-                        return cli_level.upper()
-        except Exception:
-            pass
+        cli_level = get_cli_arg("--log-level")
+        if cli_level:
+            return cli_level.upper()
 
         env_level = os.getenv("LOG_LEVEL", "")
         if env_level:
@@ -80,6 +79,22 @@ def get_initial_log_level():
                 pass
 
     return "INFO"
+
+# Token che possono comparire nei messaggi di errore delle librerie HTTP
+SECRETS_REGEX = [
+    (re.compile(r"/bot[^/\s]+/(sendMessage|sendDocument)"), r"/bot***/\1"),  # URL delle API di Telegram
+    (re.compile(r"\b\d{6,}:[A-Za-z0-9_-]{30,}"), "***"),            # Token di un bot Telegram
+    (re.compile(r"Bearer [^'\"\n]+"), "Bearer ***")                 # Token Mattermost negli header
+]
+
+class SecretsFormatter(logging.Formatter):
+    """Maschera i token in tutto ciò che viene scritto nel log, comprese le eccezioni."""
+
+    def format(self, record):
+        text = super().format(record)
+        for regex, replacement in SECRETS_REGEX:
+            text = regex.sub(replacement, text)
+        return text
 
 def setup_logger():
     """
@@ -102,7 +117,7 @@ def setup_logger():
     if logger.hasHandlers():
         return logger
 
-    formatter = logging.Formatter(
+    formatter = SecretsFormatter(
         "[%(asctime)s] [%(levelname)s] %(message)s", 
         datefmt="%d/%m/%Y %H:%M:%S"
     )

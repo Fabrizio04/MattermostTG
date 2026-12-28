@@ -34,7 +34,26 @@ def load_language():
             lang_file = I18N_PATH / "en_US.json"
 
     _loadFile(lang_file)
-        
+
+    # Le copie in ~/.mattermost_notifier/i18n possono essere di una versione precedente:
+    # le stringhe mancanti si prendono da quelle interne (stessa lingua, poi inglese)
+    for lang in (current_lang, "en_US"):
+        _fillMissing(translations, _readInternal(lang))
+
+def _readInternal(lang):
+    try:
+        with open(resource_path(os.path.join("i18n", f"{lang}.json")), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def _fillMissing(target, source):
+    for key, value in source.items():
+        if key not in target:
+            target[key] = value
+        elif isinstance(value, dict) and isinstance(target[key], dict):
+            _fillMissing(target[key], value)
+
 def _copyDefault():
     internal_file = resource_path(os.path.join("i18n", "en_US.json"))
     lang_file = I18N_PATH / "en_US.json"

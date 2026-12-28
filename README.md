@@ -18,7 +18,7 @@ Un'applicazione cross-platform (Windows, Linux, macOS) e multilingua, leggera e 
 * **Supporto Multi-Lingua:** Interfaccia e messaggi localizzati (italiano e inglese già inclusi) con rilevamento automatico della lingua di sistema o forzatura tramite parametri.
 * **Connessione WebSocket:** Ascolto in tempo reale degli eventi Mattermost senza carico sul server.
 * **Sicurezza Avanzata:**
-  * I token sensibili (Mattermost e Telegram) sono salvati in modo sicuro nel gestore credenziali di sistema (**Windows Credential Manager**, **Secret Service/KWallet**, **macOS Keychain**) tramite `keyring` con fallback graceful.
+  * I token sensibili (Mattermost e Telegram) sono salvati in modo sicuro nel gestore credenziali di sistema (**Windows Credential Manager**, **Secret Service/KWallet**, **macOS Keychain**) tramite `keyring`. Se il portachiavi non è disponibile, l'app avvisa e li salva in chiaro su `mattermosttg.json` (su Linux e macOS leggibile solo dall'utente), spostandoli nel portachiavi al primo salvataggio utile.
   * È possibile inoltrare i messaggi usando lo standard di crittografia `AES-256`
   * Le impostazioni generali non sensibili sono salvate in locale su `mattermosttg.json`.
 * **Compatibilità Linux/GNOME:** Gestione automatica del backend grafico (`xcb` / `wayland`) e isolamento da bug di temi GTK3/GLib per evitare crash di sistema.
@@ -43,6 +43,7 @@ MattermostTG/
     ├── format_notification.py     # Funzione per formattazione notifica
     ├── get_system_locale.py       # Funzione per localizzazione corrente
     ├── i18n.py                    # Gestione localizzazione applicazione
+    ├── markdown.py                # Gestione escape Markdown per Telegram
     ├── message_queue.py           # Gestione retry e coda di invio
     ├── message.py                 # Invio chiamate API verso Telegram
     ├── openapi.py                 # Configurazione per Swagger UI
@@ -61,6 +62,8 @@ MattermostTG/
     ├── mattermosttg.af            # Progetto affinity
     └── mattermosttg.svg           # Immagine vettoriale
 ├── model/
+    ├── DocumentMessage.py         # Messaggio lungo inviato come file
+    ├── PendingMessage.py          # Messaggio in attesa della chiave AES
     └── FailedMessage.py           # Messaggio per coda retry
 ├── ui/
     ├── AboutDialog.py             # Interfaccia GUI per le informazioni
@@ -203,6 +206,27 @@ Alla prima esecuzione:
    * **Telegram Bot Token** (ottenuto da [@BotFather](https://telegram.me/BotFather))
    * **Telegram Chat ID** (ottenuto da [@userinfobot](https://telegram.me/userinfobot))
 3. Clicca su **Salva**. L'app si connetterà immediatamente!
+
+### Modalità headless
+
+La configurazione arriva da **una sola fonte**: o il file JSON, o gli argomenti/variabili d'ambiente. Le due non si mescolano.
+
+* **Con `--config` (o `CONFIG_PATH`):** vale solo il file. Gli altri argomenti e variabili vengono ignorati, con un avviso nel log. Anche `PORT`, `HTTP_USER` e `HTTP_PASS` vanno quindi inseriti nel file.
+* **Se il file indicato non esiste:** viene usato `~/.mattermost_notifier/mattermosttg.json` e, se manca anche quello, valgono argomenti e variabili d'ambiente. In entrambi i casi compare un avviso nel log.
+* **Senza `--config`:** valgono argomenti e variabili d'ambiente.
+
+```bash
+python mattermost_notifier.py --headless --config /percorso/config.json
+```
+
+**API HTTP** (porta 8080, documentazione su `/docs`)
+
+* **Con `HTTP_USER` e `HTTP_PASS`:** accesso completo, previa autenticazione.
+* **Senza credenziali:** l'API resta raggiungibile, ma token e chiave AES sono mascherati, il decrypter non include la chiave e con `PUT /config` non si possono modificare token, chiave e attivazione AES, credenziali HTTP, URL Mattermost e Chat ID.
+
+L'autenticazione è di tipo Basic su HTTP: per l'accesso da Internet usare un reverse proxy con HTTPS.
+
+L'elenco completo è disponibile con `python mattermost_notifier.py --help`.
 
 ---
 

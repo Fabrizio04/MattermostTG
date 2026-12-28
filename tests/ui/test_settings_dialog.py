@@ -1,3 +1,4 @@
+import json
 import pytest
 
 from pathlib import Path
@@ -84,7 +85,7 @@ def test_settings_dialog_open_app_path_folder(mock_startfile, mock_popen, monkey
 
 def test_settings_dialog_export_settings_json(qtbot, monkeypatch, tmp_path):
     config_file = tmp_path / "config.json"
-    config_file.write_text('{"THEME": "light"}', encoding="utf-8")
+    config_file.write_text('{"THEME": "light", "MATTERMOST_TOKEN": "segreto"}', encoding="utf-8")
     
     export_target = tmp_path / "exported_config.json"
 
@@ -107,7 +108,7 @@ def test_settings_dialog_export_settings_json(qtbot, monkeypatch, tmp_path):
         dlg.export_settings_json()
         
         assert export_target.exists()
-        assert export_target.read_text(encoding="utf-8") == '{"THEME": "light"}'
+        assert json.loads(export_target.read_text(encoding="utf-8")) == {"THEME": "light"}
         mock_info.assert_called_once()
         
         dlg.close()
@@ -134,9 +135,10 @@ def test_settings_dialog_import_settings_json(qtbot, monkeypatch, tmp_path):
     with patch("ui.SettingsDialog.check_on_close", return_value=True), \
          patch("ui.SettingsDialog.CONFIG_FILE_PATH", str(config_target)), \
          patch("ui.SettingsDialog.QFileDialog.getOpenFileName", return_value=(str(import_source), "JSON Files (*.json)")), \
-         patch("settings.handle_imported_sensitive_data") as mock_handle_imported_sensitive_data, \
+         patch("ui.SettingsDialog.save_settings", return_value=True) as mock_save_settings, \
+         patch("ui.SettingsDialog.has_plaintext_sensitive_data", return_value=True), \
+         patch("ui.SettingsDialog.CustomMessageBox.show_warning") as mock_warning, \
          patch("settings.validate_config") as mock_validate_config, \
-         patch("settings.load_settings") as mock_load_settings, \
          patch("mattermost_listener.reconnect_websocket") as mock_reconnect, \
          patch("ui.SettingsDialog.CustomMessageBox.show_info") as mock_info, \
          patch("ui.SettingsDialog.CustomMessageBox.show_critical") as mock_crit, \
@@ -150,10 +152,9 @@ def test_settings_dialog_import_settings_json(qtbot, monkeypatch, tmp_path):
         if mock_crit.called:
             print("CRITICAL CALLED WITH:", mock_crit.call_args)
         
-        assert config_target.exists()
-        mock_handle_imported_sensitive_data.assert_called_once()
+        mock_save_settings.assert_called_once_with({"MATTERMOST_WS_URL": "wss://imported.com"})
+        mock_warning.assert_called_once()
         mock_validate_config.assert_called_once()
-        mock_load_settings.assert_called_once()
         mock_reconnect.assert_called_once()
         mock_info.assert_called_once()
         mock_crit.assert_not_called()
@@ -191,8 +192,8 @@ def test_settings_dialog_regenerate_aes_key(qtbot, monkeypatch):
 
     with patch("ui.SettingsDialog.check_on_close", return_value=True), \
          patch("ui.SettingsDialog.CustomMessageBox.ask_yes_no", return_value="yes"), \
-         patch("ui.SettingsDialog.keyring.delete_password") as mock_delete, \
-         patch("ui.SettingsDialog.get_or_create_aes_key") as mock_get_key, \
+         patch("ui.SettingsDialog.create_aes_key") as mock_create_key, \
+         patch("ui.SettingsDialog.has_plaintext_sensitive_data", return_value=False), \
          patch("ui.SettingsDialog.CustomMessageBox.show_info") as mock_info, \
          patch("ui.SettingsDialog.get", side_effect=lambda k, *args: k), \
          patch("ui.SettingsDialog.check_auto_startup", return_value=False):
@@ -201,8 +202,7 @@ def test_settings_dialog_regenerate_aes_key(qtbot, monkeypatch):
         
         dlg.regenerate_aes_key()
         
-        mock_delete.assert_called_once()
-        mock_get_key.assert_called_once()
+        mock_create_key.assert_called_once()
         mock_info.assert_called_once()
         
         dlg.close()
@@ -567,6 +567,7 @@ def test_settings_dialog_save(qtbot, monkeypatch):
 
     with patch("ui.SettingsDialog.check_on_close", return_value=True), \
          patch("ui.SettingsDialog.save_settings") as mock_save_settings, \
+         patch("ui.SettingsDialog.has_plaintext_sensitive_data", return_value=False), \
          patch("mattermost_listener.reconnect_websocket") as mock_reconnect, \
          patch("ui.SettingsDialog.CustomMessageBox.show_info") as mock_info, \
          patch("ui.SettingsDialog.get", side_effect=lambda k, *args: k), \
@@ -697,3 +698,49 @@ def test_settings_dialog_update_language(qtbot, monkeypatch):
         dlg.update_language()
         mock_lang_dlg.assert_called_once_with(dlg)
         dlg.close()
+
+@pytest.fixture
+def saving_dialog(qtbot, monkeypatch):
+    """Finestra collegata a una configurazione finta, aggiornata dal salvataggio come quella vera."""
+    current = {
+        "MATTERMOST_WS_URL": "wss://ok.it", "MATTERMOST_TOKEN": "mm", "TELEGRAM_BOT_TOKEN": "tg", "TELEGRAM_CHAT_ID": "1",
+        "AES_ENCRYPTION_ENABLED": False, "ECHO_SUPPRESSION_ENABLED": True, "ANONYMOUS_MODE": False,
+        "INCLUDE_CHANNEL": True, "INCLUDE_SENDER": True, "INCLUDE_MESSAGE": True, "ALWAYS_ON_TOP": False,
+        "THEME": "light", "LANGUAGE": "it"
+    }
+    monkeypatch.setattr("ui.SettingsDialog.config", current)
+    monkeypatch.setattr("mattermost_listener.config", current)
+    monkeypatch.setattr("func.check_on_close.config", current)
+
+    with patch("ui.SettingsDialog.save_settings", side_effect=current.update), \
+         patch("func.check_on_close.CustomMessageBox.ask_save_changes", return_value="save"), \
+         patch("mattermost_listener.reconnect_websocket") as reconnect, \
+         patch("ui.SettingsDialog.get", side_effect=lambda k, *args: k), \
+         patch("ui.SettingsDialog.check_auto_startup", return_value=False):
+        dlg = SettingsDialog()
+        yield dlg, current, reconnect
+        dlg.close()
+
+@pytest.mark.parametrize("field, value, reconnects", [
+    ("txt_mm_token", "", 1), ("txt_mm_token", "nuovo", 1), ("txt_ws_url", "wss://nuovo.it", 1), ("txt_tg_chat_id", "2", 0)
+])
+def test_save_on_close_reconnects_only_if_needed(saving_dialog, field, value, reconnects):
+    dlg, current, reconnect = saving_dialog
+    getattr(dlg, field).setText(value)
+    dlg.close()
+    assert value in current.values()
+    assert reconnect.call_count == reconnects
+
+def test_always_on_top_does_not_save_unconfirmed_fields(saving_dialog):
+    dlg, current, reconnect = saving_dialog
+    before = dict(current)
+    dlg.txt_mm_token.setText("non confermato")
+    dlg.toggle_anon.setChecked(True)
+
+    for checked in (True, False):
+        dlg.update_on_top_window(checked)
+        assert current.pop("ALWAYS_ON_TOP") is checked
+        assert {k: v for k, v in current.items() if k in before} == {k: v for k, v in before.items() if k != "ALWAYS_ON_TOP"}
+
+    assert dlg.txt_mm_token.text() == "non confermato"
+    reconnect.assert_not_called()
